@@ -1,0 +1,3 @@
+npm install react react-dom axios tailwindcss postcss autoprefixer
+npm install -D @types/react @types/react-dom
+npx tailwindcss init -p

@@ -1,0 +1,337 @@
+// src/components/Game.tsx
+import React, { useState, useEffect, useRef } from 'react';
+import Paddle from './Paddle';
+import Ball from './Ball';
+import Brick from './Brick';
+import PowerUp from './PowerUp';
+import { Level } from '../models/level'; // Импорт интерфейса Level
+import axios from 'axios'; // Установите axios: npm install axios
+
+// Конфигурация игры
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 600;
+const PADDLE_WIDTH = 100;
+const PADDLE_HEIGHT = 20;
+const BALL_SIZE = 20;
+const BALL_SPEED = 5;
+const BRICK_WIDTH = 70;
+const BRICK_HEIGHT = 30;
+const BRICK_PADDING = 5;
+const BRICK_OFFSET_TOP = 50;
+const BRICK_OFFSET_LEFT = 30;
+
+interface GameObject {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const Game: React.FC = () => {
+  // Состояние игры
+  const [paddle, setPaddle] = useState<GameObject>({
+    x: GAME_WIDTH / 2 - PADDLE_WIDTH / 2,
+    y: GAME_HEIGHT - PADDLE_HEIGHT - 20,
+    width: PADDLE_WIDTH,
+    height: PADDLE_HEIGHT,
+  });
+  const [ball, setBall] = useState<GameObject & { dx: number; dy: number }>({
+    x: GAME_WIDTH / 2 - BALL_SIZE / 2,
+    y: GAME_HEIGHT / 2 - BALL_SIZE / 2,
+    width: BALL_SIZE,
+    height: BALL_SIZE,
+    dx: BALL_SPEED,
+    dy: -BALL_SPEED,
+  });
+  const [bricks, setBricks] = useState<
+    ({ x: number; y: number; width: number; height: number; hitPoints: number; type: string })[]
+  >([]);
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [level, setLevel] = useState(1);
+  const [powerUps, setPowerUps] = useState<
+    ({ x: number; y: number; width: number; height: number; type: string })[]
+  >([]);
+  const [isPaused, setIsPaused] = useState(false);
+  const [gameOver, setGameOver] = useState(false);
+
+  const gameRef = useRef<HTMLCanvasElement>(null);
+
+  // Загрузка уровня (пример с использованием API)
+  useEffect(() => {
+    const loadLevel = async () => {
+      try {
+        const response = await axios.get<Level>(`/levels/${level}`); // Замените на ваш URL
+        const levelData = JSON.parse(response.data.level_data); // Предполагается, что level_data - это JSON-строка
+        setBricks(levelData.bricks); // Установите кирпичи из данных уровня
+      } catch (error) {
+        console.error('Failed to load level:', error);
+      }
+    };
+
+    loadLevel();
+  }, [level]);
+
+  // Создание кирпичей (временная реализация, пока нет API)
+  useEffect(() => {
+    const createBricks = () => {
+      const newBricks: any[] = [];
+      for (let c = 0; c < 5; c++) {
+        for (let r = 0; r < 3; r++) {
+          const brickX = c * (BRICK_WIDTH + BRICK_PADDING) + BRICK_OFFSET_LEFT;
+          const brickY = r * (BRICK_HEIGHT + BRICK_PADDING) + BRICK_OFFSET_TOP;
+          newBricks.push({
+            x: brickX,
+            y: brickY,
+            width: BRICK_WIDTH,
+            height: BRICK_HEIGHT,
+            hitPoints: 1, // Например, 1 удар для уничтожения
+            type: 'standard', // Тип кирпича
+          });
+        }
+      }
+      setBricks(newBricks);
+    };
+
+    createBricks();
+  }, []);
+
+  // Обработка движения платформы
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isPaused && !gameOver) {
+      setPaddle((prevPaddle) => ({
+        ...prevPaddle,
+        x: Math.max(
+          0,
+          Math.min(e.clientX - (gameRef.current?.offsetLeft || 0) - PADDLE_WIDTH / 2, GAME_WIDTH - PADDLE_WIDTH)
+        ),
+      }));
+    }
+  };
+
+  // Обновление игры
+  useEffect(() => {
+    let animationFrameId: number;
+
+    const update = () => {
+      if (!isPaused && !gameOver) {
+        // Движение мяча
+        setBall((prevBall) => {
+          let newX = prevBall.x + prevBall.dx;
+          let newY = prevBall.y + prevBall.dy;
+          let newDX = prevBall.dx;
+          let newDY = prevBall.dy;
+
+          // Столкновение со стенами
+          if (newX < 0 || newX + BALL_SIZE > GAME_WIDTH) {
+            newDX = -newDX;
+          }
+          if (newY < 0) {
+            newDY = -newDY;
+          }
+
+          // Столкновение с платформой
+          if (
+            newY + BALL_SIZE > paddle.y &&
+            newX + BALL_SIZE > paddle.x &&
+            newX < paddle.x + paddle.width
+          ) {
+            newDY = -newDY;
+          }
+
+          // Проверка на проигрыш
+          if (newY + BALL_SIZE > GAME_HEIGHT) {
+            setLives((prevLives) => {
+              const updatedLives = prevLives - 1;
+              if (updatedLives < 0) {
+                setGameOver(true);
+              } else {
+                // Reset ball position after losing a life
+                setBall({
+                  x: GAME_WIDTH / 2 - BALL_SIZE / 2,
+                  y: GAME_HEIGHT / 2 - BALL_SIZE / 2,
+                  width: BALL_SIZE,
+                  height: BALL_SIZE,
+                  dx: BALL_SPEED,
+                  dy: -BALL_SPEED,
+                });
+                setPaddle((prevPaddle) => ({
+                  ...prevPaddle,
+                  x: GAME_WIDTH / 2 - PADDLE_WIDTH / 2,
+                }));
+              }
+              return updatedLives;
+            });
+            newDY = -newDY; // Prevent ball from going further down
+          }
+
+          return {
+            ...prevBall,
+            x: newX,
+            y: newY,
+            dx: newDX,
+            dy: newDY,
+          };
+        });
+
+        // Столкновение с кирпичами
+        setBricks((prevBricks) => {
+          const updatedBricks = prevBricks.filter((brick) => {
+            if (
+              ball.x + BALL_SIZE > brick.x &&
+              ball.x < brick.x + brick.width &&
+              ball.y + BALL_SIZE > brick.y &&
+              ball.y < brick.y + brick.height
+            ) {
+              setBall((prevBall) => ({ ...prevBall, dy: -prevBall.dy })); // Изменение направления мяча
+              setScore((prevScore) => prevScore + 10); // Увеличение счета
+
+              // Логика выпадения бонусов (случайное выпадение)
+              if (Math.random() < 0.2) {
+                setPowerUps((prevPowerUps) => [
+                  ...prevPowerUps,
+                  {
+                    x: brick.x,
+                    y: brick.y,
+                    width: 30,
+                    height: 30,
+                    type: 'increasePaddle', // Тип бонуса (например, увеличение платформы)
+                  },
+                ]);
+              }
+
+              return false; // Удаление кирпича
+            }
+            return true; // Кирпич остается
+          });
+          return updatedBricks;
+        });
+
+        // Движение и сбор бонусов
+        setPowerUps((prevPowerUps) => {
+          return prevPowerUps.map((powerUp) => {
+            const newY = powerUp.y + 2; // Скорость падения бонуса
+
+            // Проверка столкновения бонуса с платформой
+            if (
+              newY + powerUp.height > paddle.y &&
+              powerUp.x + powerUp.width > paddle.x &&
+              powerUp.x < paddle.x + paddle.width
+            ) {
+              // Применение бонуса
+              if (powerUp.type === 'increasePaddle') {
+                setPaddle((prevPaddle) => ({ ...prevPaddle, width: prevPaddle.width * 1.5 }));
+                // Установка таймера для возврата к исходному размеру
+                setTimeout(() => {
+                  setPaddle((prevPaddle) => ({ ...prevPaddle, width: PADDLE_WIDTH }));
+                }, 5000); // 5 секунд
+              }
+              return null; // Удаление бонуса
+            }
+
+            return { ...powerUp, y: newY };
+          }).filter(Boolean) as any;
+        });
+
+        // Проверка на выигрыш
+        if (bricks.length === 0) {
+          setLevel((prevLevel) => prevLevel + 1);
+          // Дополнительная логика при переходе на новый уровень (например, создание новых кирпичей)
+        }
+      }
+
+      animationFrameId = requestAnimationFrame(update);
+    };
+
+    update();
+
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, [ball, paddle, bricks, isPaused, gameOver, level]);
+
+  // Обработчик паузы
+  const togglePause = () => {
+    setIsPaused((prevIsPaused) => !prevIsPaused);
+  };
+
+  // Обработчик рестарта игры
+  const restartGame = () => {
+    setGameOver(false);
+    setScore(0);
+    setLives(3);
+    setLevel(1);
+    setPaddle({
+      x: GAME_WIDTH / 2 - PADDLE_WIDTH / 2,
+      y: GAME_HEIGHT - PADDLE_HEIGHT - 20,
+      width: PADDLE_WIDTH,
+      height: PADDLE_HEIGHT,
+    });
+    setBall({
+      x: GAME_WIDTH / 2 - BALL_SIZE / 2,
+      y: GAME_HEIGHT / 2 - BALL_SIZE / 2,
+      width: BALL_SIZE,
+      height: BALL_SIZE,
+      dx: BALL_SPEED,
+      dy: -BALL_SPEED,
+    });
+  };
+
+  return (
+    <div
+      className="flex flex-col items-center justify-center h-screen bg-neutral-900"
+      onMouseMove={handleMouseMove}
+    >
+      <h1 className="text-3xl font-game text-neutral-50 mb-4">Brick Breaker</h1>
+      <canvas
+        ref={gameRef}
+        width={GAME_WIDTH}
+        height={GAME_HEIGHT}
+        className="border-2 border-neutral-500"
+      >
+        Ваш браузер не поддерживает canvas.
+      </canvas>
+      <div className="flex space-x-4 mt-4">
+        <button
+          className="bg-primary-500 hover:bg-primary-700 text-neutral-50 font-bold py-2 px-4 rounded"
+          onClick={togglePause}
+        >
+          {isPaused ? 'Продолжить' : 'Пауза'}
+        </button>
+        {gameOver && (
+          <button
+            className="bg-secondary-500 hover:bg-secondary-700 text-neutral-50 font-bold py-2 px-4 rounded"
+            onClick={restartGame}
+          >
+            Начать заново
+          </button>
+        )}
+      </div>
+      <div className="text-neutral-200 mt-4">
+        Счет: {score}, Жизни: {lives}, Уровень: {level}
+      </div>
+      <Paddle paddle={paddle} />
+      <Ball ball={ball} />
+      {bricks.map((brick, index) => (
+        <Brick key={index} brick={brick} />
+      ))}
+      {powerUps.map((powerUp, index) => (
+        <PowerUp key={index} powerUp={powerUp} />
+      ))}
+      {gameOver && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-neutral-800 p-8 rounded-lg shadow-lg">
+          <h2 className="text-2xl font-bold text-neutral-50 mb-4">Игра окончена!</h2>
+          <p className="text-neutral-200 mb-2">Ваш счет: {score}</p>
+          <button
+            className="bg-secondary-500 hover:bg-secondary-700 text-neutral-50 font-bold py-2 px-4 rounded"
+            onClick={restartGame}
+          >
+            Начать заново
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Game;

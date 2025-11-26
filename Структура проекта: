@@ -1,0 +1,25 @@
+brick-breaker-api/
+├── src/
+│   ├── models/
+│   │   ├── player.ts
+│   │   ├── level.ts
+│   │   ├── achievement.ts
+│   │   ├── item.ts
+│   │   └── levelSave.ts
+│   ├── controllers/
+│   │   ├── playerController.ts
+│   │   ├── levelController.ts
+│   │   └── achievementController.ts
+│   ├── routes/
+│   │   ├── playerRoutes.ts
+│   │   ├── levelRoutes.ts
+│   │   └── achievementRoutes.ts
+│   ├── config/
+│   │   └── database.ts
+│   ├── utils/
+│   │   └── errorHandler.ts
+│   ├── app.ts
+│   └── server.ts
+├── package.json
+├── tsconfig.json
+└── README.md

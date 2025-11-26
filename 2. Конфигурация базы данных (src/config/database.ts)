@@ -1,0 +1,85 @@
+import sqlite3 from 'sqlite3';
+import { open } from 'sqlite';
+
+const dbFile = 'brick_breaker.db'; // Имя файла базы данных SQLite
+
+// Открываем соединение с базой данных
+const dbPromise = (async () => {
+  const db = await open({
+    filename: dbFile,
+    driver: sqlite3.Database,
+  });
+
+  // Создаем таблицы, если они не существуют
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS players (
+      player_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      player_name TEXT NOT NULL,
+      high_score INTEGER DEFAULT 0,
+      last_level INTEGER DEFAULT 1,
+      coins INTEGER DEFAULT 0,
+      lives INTEGER DEFAULT 3,
+      unlocked_themes TEXT DEFAULT 'classic',
+      selected_theme TEXT DEFAULT 'classic',
+      music_volume REAL DEFAULT 0.5,
+      sfx_volume REAL DEFAULT 0.5,
+      control_type TEXT DEFAULT 'touch' CHECK(control_type IN ('touch', 'joystick')),
+      graphics_quality TEXT DEFAULT 'medium' CHECK(graphics_quality IN ('low', 'medium', 'high'))
+    )
+  `);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS player_inventory (
+        player_id INTEGER,
+        item_id INTEGER,
+        item_type TEXT CHECK (item_type IN ('booster', 'skin', 'life')),
+        quantity INTEGER DEFAULT 1,
+        PRIMARY KEY (player_id, item_id, item_type),
+        FOREIGN KEY (player_id) REFERENCES players(player_id)
+    )
+  `);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS achievements (
+        achievement_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        icon TEXT, -- Путь к иконке достижения
+        points INTEGER DEFAULT 0 -- Очки, начисляемые за достижение
+    )
+  `);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS player_achievements (
+        player_id INTEGER,
+        achievement_id INTEGER,
+        date_earned DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (player_id, achievement_id),
+        FOREIGN KEY (player_id) REFERENCES players(player_id),
+        FOREIGN KEY (achievement_id) REFERENCES achievements(achievement_id)
+    )
+  `);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS level_saves (
+        player_id INTEGER,
+        level_id INTEGER,
+        level_status TEXT CHECK (level_status IN ('completed', 'in_progress', 'locked')),
+        score INTEGER DEFAULT 0,
+        stars INTEGER DEFAULT 0, -- Количество звезд, полученных за уровень (0-3)
+        PRIMARY KEY (player_id, level_id),
+        FOREIGN KEY (player_id) REFERENCES players(player_id)
+    )
+  `);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS levels (
+        level_id INTEGER PRIMARY KEY,
+        level_data TEXT NOT NULL -- JSON data for the level layout
+    )
+  `);
+
+  return db;
+})();
+
+export default dbPromise;

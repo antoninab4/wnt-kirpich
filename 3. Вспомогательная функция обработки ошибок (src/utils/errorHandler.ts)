@@ -1,0 +1,17 @@
+import { Request, Response, NextFunction } from 'express';
+
+export const errorHandler = (
+  err: any,
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  console.error(err); // Логируем ошибку на сервере
+
+  // Отправляем стандартизированный ответ об ошибке
+  res.status(500).json({
+    success: false,
+    message: 'An error occurred',
+    error: err.message || 'Internal Server Error',
+  });
+};
